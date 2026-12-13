@@ -363,6 +363,53 @@ async def migrate_bans(lite_db: SQLite, pg_db: Postgres):
         except Exception as e:
             print(f"[ERROR] Failed to migrate vc ban {entry}: {e}")
 
+### transpeak.event
+
+# transpeak.event_type
+class EventType(Enum):
+    Reminder = "reminder"
+    StaffReminder = "staff_reminder"
+    TempBanExpiry = "temp_ban_expiry"
+
+async def create_event_entry(lite_db: SQLite, pg_db: Postgres, fire_time: datetime.datetime, event_type: EventType, data: str):
+    await pg_db.execute('''
+                        INSERT INTO transpeak.event (fire_time, type, data) 
+                        SELECT %s, %s::transpeak.event_type, %s::json
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM transpeak.event
+                            WHERE fire_time = %s AND type = %s::transpeak.event_type AND data::text = %s
+                        )
+                        ''',
+                        (fire_time, event_type.value, data, fire_time, event_type.value, data))
+
+def get_events(lite_db: SQLite):
+    return lite_db.fetchall("events.db", 'SELECT * FROM events;')
+
+async def migrate_events(lite_db: SQLite, pg_db: Postgres):
+    event_list = get_events(lite_db)
+    for entry in event_list:
+        try:
+            event_type = EventType(entry[1])
+            await create_event_entry(lite_db, pg_db, datetime.datetime.fromtimestamp(int(entry[0]), tz=datetime.timezone.utc), event_type, entry[2])
+        except Exception as e:
+            print(f"[ERROR] Failed to migrate event {entry}: {e}")
+
+### transpeak.bottom_pinned_message
+
+async def create_bottom_pinned_message_entry(lite_db: SQLite, pg_db: Postgres, channel_id: int, message_id: int):
+    await pg_db.execute('INSERT INTO transpeak.bottom_pinned_message VALUES (%s, %s) ON CONFLICT (channel_id) DO NOTHING', (channel_id, message_id))
+
+def get_bottom_pinned_messages(lite_db: SQLite):
+    return lite_db.fetchall("events.db", 'SELECT * FROM bottom_pinned_msgs;')
+
+async def migrate_bottom_pinned_messages(lite_db: SQLite, pg_db: Postgres):
+    bottom_pinned_messages_list = get_bottom_pinned_messages(lite_db)
+    for entry in bottom_pinned_messages_list:
+        try:
+            await create_bottom_pinned_message_entry(lite_db, pg_db, int(entry[0]), int(entry[1]))
+        except Exception as e:
+            print(f"[ERROR] Failed to migrate bottom pinned message {entry}: {e}")
+
 async def run(lite_db: SQLite, pg_db: Postgres):
     await pg_db.init()
     await migrate_watchlist(lite_db, pg_db)
@@ -373,6 +420,8 @@ async def run(lite_db: SQLite, pg_db: Postgres):
     await migrate_msg_count_week(lite_db, pg_db)
     await migrate_warns(lite_db, pg_db)
     await migrate_bans(lite_db, pg_db)
+    await migrate_events(lite_db, pg_db)
+    await migrate_bottom_pinned_messages(lite_db, pg_db)
     await pg_db.close()
 
 if __name__ == "__main__":
