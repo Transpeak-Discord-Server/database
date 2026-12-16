@@ -390,6 +390,8 @@ async def migrate_events(lite_db: SQLite, pg_db: Postgres):
     for entry in event_list:
         # TODO: REMOVE ONCE DB IS UPDATED
         if entry[1] == "selfies-refresh": continue
+
+        if entry[1] == "tempban": entry[1] = "temp_ban_expiry"
         try:
             event_type = EventType(entry[1])
             await create_event_entry(lite_db, pg_db, datetime.datetime.fromtimestamp(int(entry[0]), tz=datetime.timezone.utc), event_type, entry[2])
