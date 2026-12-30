@@ -10,13 +10,15 @@ CREATE TABLE IF NOT EXISTS transpeak.user (
     message_count INT NOT NULL DEFAULT 0,
     under_18 BOOL NOT NULL DEFAULT FALSE,
     reg_banned BOOL NOT NULL DEFAULT FALSE,
+    active BOOL NOT NULL DEFAULT TRUE,
     bio TEXT,
     last_seen TIMESTAMPTZ,
     last_message TEXT,
 
     CONSTRAINT user_pk PRIMARY KEY (id)
 );
-CREATE INDEX IF NOT EXISTS index_user_message_count ON transpeak.user(message_count);
+CREATE INDEX IF NOT EXISTS index_user_message_count ON transpeak.user (message_count) include (id);
+CREATE INDEX IF NOT EXISTS index_active_user_message_count ON transpeak.user (message_count) include (id) WHERE active IS TRUE;
 
 CREATE TABLE IF NOT EXISTS transpeak.watchlist (
     user_id BIGINT,
